@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { getUsageSummary, RANGES, type Count, type DailyPoint, type RangeDays, type UsageSummary } from '@/lib/assistant/usage'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Assistant Usage — Flip Communication Hub' }
+export const metadata = { title: 'Usage — Flip Communication Hub' }
 
 const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`)
 const secs = (ms: number | null) => (ms == null ? '—' : `${(ms / 1000).toFixed(1)}s`)
@@ -123,7 +123,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
     <div className="max-w-5xl">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900">Assistant Usage</h1>
+          <h1 className="text-2xl font-bold text-neutral-900">Usage</h1>
           <p className="text-sm text-neutral-600">
             Visits to the homepage and the Writing Assistant, and how people use it. Anonymous: no names, and nothing people type is stored.
           </p>
