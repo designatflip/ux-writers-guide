@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { getUsageSummary, RANGES, type Count, type RangeDays, type UsageSummary } from '@/lib/assistant/usage'
+import { getUsageSummary, RANGES, type Count, type DailyPoint, type RangeDays, type UsageSummary } from '@/lib/assistant/usage'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Assistant Usage — Flip Communication Hub' }
@@ -18,25 +18,37 @@ function Tile({ label, value, hint }: { label: string; value: string; hint?: str
   )
 }
 
-function DailyChart({ daily }: { daily: UsageSummary['daily'] }) {
-  const max = Math.max(1, ...daily.map((d) => d.count))
+function DailyChart({
+  daily,
+  title = 'Requests per day',
+  unit = ['request', 'requests'],
+  scaleMax,
+}: {
+  daily: DailyPoint[]
+  title?: string
+  unit?: [string, string]
+  // Shared y-scale for side-by-side charts, so they compare honestly.
+  scaleMax?: number
+}) {
+  const peak = Math.max(0, ...daily.map((d) => d.count))
+  const max = Math.max(1, scaleMax ?? peak)
   const showEvery = daily.length > 31 ? 14 : daily.length > 7 ? 5 : 1
   return (
     <div className="rounded-xl border border-neutral-200 bg-white p-5">
       <div className="mb-4 flex items-baseline justify-between">
-        <h2 className="text-sm font-semibold text-neutral-900">Requests per day</h2>
-        <p className="text-xs text-neutral-400">Peak: {max === 1 && daily.every((d) => d.count === 0) ? 0 : max}</p>
+        <h2 className="text-sm font-semibold text-neutral-900">{title}</h2>
+        <p className="text-xs text-neutral-400">Peak: {peak}</p>
       </div>
       <div className="relative">
         {/* Recessive gridline at the peak */}
         <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-neutral-100" />
-        <div className="flex h-40 items-end gap-0.5 border-b border-neutral-200" role="list" aria-label="Requests per day">
+        <div className="flex h-40 items-end gap-0.5 border-b border-neutral-200" role="list" aria-label={title}>
           {daily.map((d) => (
             <div
               key={d.date}
               role="listitem"
               tabIndex={0}
-              aria-label={`${d.label}: ${d.count} ${d.count === 1 ? 'request' : 'requests'}`}
+              aria-label={`${d.label}: ${d.count} ${d.count === 1 ? unit[0] : unit[1]}`}
               className="group relative flex h-full flex-1 items-end focus:outline-none"
             >
               <div
@@ -113,7 +125,7 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
         <div>
           <h1 className="text-2xl font-bold text-neutral-900">Assistant Usage</h1>
           <p className="text-sm text-neutral-600">
-            How people use the Writing Assistant. Anonymous: no names, and nothing people type is stored.
+            Visits to the homepage and the Writing Assistant, and how people use it. Anonymous: no names, and nothing people type is stored.
           </p>
         </div>
         <div className="flex rounded-lg border border-neutral-200 bg-white p-0.5" role="group" aria-label="Date range">
@@ -236,9 +248,36 @@ function MiniBars({ title, items, total }: { title: string; items: Count[]; tota
   )
 }
 
+function SectionHeading({ children }: { children: React.ReactNode }) {
+  return <h2 className="mt-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">{children}</h2>
+}
+
 function UsageBody({ s }: { s: UsageSummary }) {
+  const v = s.visits
+  const visitScale = Math.max(1, ...v.home.daily.map((d) => d.count), ...v.assistant.daily.map((d) => d.count))
   return (
     <div className="flex flex-col gap-4">
+      <SectionHeading>Visits</SectionHeading>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile label="Homepage visits" value={String(v.home.views)} hint={`${v.home.visitors} ${v.home.visitors === 1 ? 'person' : 'people'} (approx.)`} />
+        <Tile label="Assistant page visits" value={String(v.assistant.views)} hint={`${v.assistant.visitors} ${v.assistant.visitors === 1 ? 'person' : 'people'} (approx.)`} />
+        <Tile
+          label="Visitors who asked something"
+          value={pct(v.visitToQuestion)}
+          hint={`${v.assistantVisitorsWhoAsked} of ${v.assistant.visitors} assistant visitors`}
+        />
+        <Tile
+          label="Homepage → assistant"
+          value={pct(v.homeToAssistant)}
+          hint={`${v.homeVisitorsWhoOpenedAssistant} of ${v.home.visitors} homepage visitors opened it`}
+        />
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <DailyChart daily={v.home.daily} title="Homepage visits per day" unit={['visit', 'visits']} scaleMax={visitScale} />
+        <DailyChart daily={v.assistant.daily} title="Assistant page visits per day" unit={['visit', 'visits']} scaleMax={visitScale} />
+      </div>
+
+      <SectionHeading>Assistant</SectionHeading>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile label="Requests" value={String(s.requests)} hint={`${s.answered} answered`} />
         <Tile label="People (approx.)" value={String(s.uniqueUsers)} hint={`${s.returningUsers} came back on another day`} />

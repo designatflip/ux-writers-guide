@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getSectionVisibility } from '@/lib/site-settings'
 import { getProductsList } from '@/lib/api/queries'
 import AssistantChat from '@/components/assistant/AssistantChat'
+import TrackPageView from '@/components/TrackPageView'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Writing Assistant — Flip Communication Hub' }
@@ -29,6 +30,7 @@ export default async function AssistantPage() {
   return (
     <>
       <h1 className="sr-only">Writing Assistant</h1>
+      <TrackPageView path="/assistant" />
       <AssistantChat
         products={(products ?? []).map((p) => ({ name: p.name, slug: p.slug, description: p.description ?? null }))}
       />

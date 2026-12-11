@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
+import { getClientId } from '@/lib/assistant/client-id'
 
 // Internal keys match the API (`/api/assistant`); labels are what users see.
 type Mode = 'ask' | 'review' | 'generate'
@@ -15,21 +16,7 @@ type Turn = {
   rating?: 1 | -1
 }
 
-// Anonymous usage tracking: a random ID kept in this browser, never linked to
-// a person. Only metadata is recorded, never what people type.
-const CLIENT_ID_KEY = 'flip-assistant-client-id'
-function getClientId(): string | null {
-  try {
-    let id = localStorage.getItem(CLIENT_ID_KEY)
-    if (!id) {
-      id = crypto.randomUUID()
-      localStorage.setItem(CLIENT_ID_KEY, id)
-    }
-    return id
-  } catch {
-    return null
-  }
-}
+
 type Product = { name: string; slug: string; description: string | null }
 
 const MODES: { key: Mode; label: string; placeholder: string }[] = [

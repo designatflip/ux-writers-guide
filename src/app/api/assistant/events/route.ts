@@ -3,8 +3,10 @@ import { MODES, type Mode } from '@/lib/assistant/prompt'
 
 export const dynamic = 'force-dynamic'
 
-// Records thumbs up/down and Copy clicks on assistant answers.
-// Metadata only, tied to the anonymous request ID, never to the answer text.
+// Records thumbs up/down and Copy clicks on assistant answers, and visits to
+// the homepage and assistant page. Metadata only, never any text.
+
+const TRACKED_PATHS = ['/', '/assistant']
 
 const LIMIT = 120
 const WINDOW_MS = 10 * 60_000
@@ -31,6 +33,14 @@ export async function POST(request: Request) {
   }
 
   const type = body.type
+
+  if (type === 'page_view') {
+    const path = typeof body.path === 'string' && TRACKED_PATHS.includes(body.path) ? body.path : null
+    if (!path) return new Response(null, { status: 400 })
+    await logAssistantEvent({ type, path, client_id: asUuid(body.clientId) })
+    return new Response(null, { status: 204 })
+  }
+
   const requestId = asUuid(body.requestId)
   if ((type !== 'feedback' && type !== 'copy') || !requestId) return new Response(null, { status: 400 })
 

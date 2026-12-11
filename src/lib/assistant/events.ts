@@ -4,7 +4,8 @@ import { createClient as createSupabaseClient, type SupabaseClient } from '@supa
 // people type or the answers they receive.
 
 export type AssistantEvent = {
-  type: 'request' | 'feedback' | 'copy'
+  type: 'request' | 'feedback' | 'copy' | 'page_view'
+  path?: string | null
   client_id?: string | null
   conversation_id?: string | null
   request_id?: string | null
