@@ -44,7 +44,7 @@ export default async function Home() {
       <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-6 py-3">
           <Link href="/" className="flex shrink-0 items-center gap-2.5">
-            <img src="https://flip.id/assets/images/homepage-v2/flip-logo.png" alt="Flip" className="h-8 w-8 rounded-full object-cover object-left" />
+            <img src="/flip-logo.png" alt="Flip" className="h-8 w-8 rounded-full" />
             <span className="text-sm font-bold text-neutral-900">Flip Communication Hub</span>
           </Link>
           <div className="ml-auto flex items-center gap-6">
