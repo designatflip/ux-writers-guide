@@ -19,9 +19,10 @@ function ComingSoon() {
 export default async function Home() {
   const supabase = await createClient()
 
-  const [searchData, { data: siteSettings }] = await Promise.all([
+  const [searchData, { data: siteSettings }, { data: toolsData }] = await Promise.all([
     getSearchData(),
     supabase.from('site_settings').select('value').eq('key', 'section_visibility').single(),
+    supabase.from('tools').select('id, name, slug, type').order('order_index', { ascending: true }),
   ])
 
   const { terms: termList, guidelines: guidelineList, pillars: pillarList, rules: ruleList, products: productList } = searchData
@@ -32,10 +33,13 @@ export default async function Home() {
     guidelines: rawVis.guidelines !== false,
     mechanics:  rawVis.mechanics  !== false,
     tone:       rawVis.tone       !== false,
+    tools:      rawVis.tools      !== false,
   }
 
+  const toolList = (toolsData ?? []) as { id: string; name: string; slug: string | null; type: string }[]
+  const visibleTools = toolList.slice(0, 4)
+
   const visibleTerms = termList.slice(0, 6)
-  const visibleGuidelines = guidelineList.slice(0, 4)
   const visibleRules = ruleList.slice(0, 3)
 
   return (
@@ -132,7 +136,7 @@ export default async function Home() {
             </div>
           </div>
 
-          {/* Guidelines — red, col-span-2 */}
+          {/* Tools — red, col-span-2 */}
           <div className="flex flex-col overflow-hidden rounded-2xl shadow-sm md:col-span-2">
             <div
               className="relative overflow-hidden p-6 pb-10"
@@ -146,37 +150,40 @@ export default async function Home() {
               </svg>
               <div className="flex items-start justify-between">
                 <h2 className="text-2xl font-semibold leading-tight text-white">
-                  Component<br />
-                  <span className="font-light">guidelines</span>
+                  Writing<br />
+                  <span className="font-light">tools</span>
                 </h2>
-                <Link href="/guidelines" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white transition-colors hover:bg-white/30">
+                <Link href="/tools" aria-label="View all tools" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-white transition-colors hover:bg-white/30">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
                 </Link>
               </div>
-              <p className="mt-3 text-sm text-white/70">The rules that keep our writing consistent, clear, and on-brand.</p>
+              <p className="mt-3 text-sm text-white/70">Everything the team has built to put our guidelines into practice.</p>
               <p className="mt-5 text-xs font-bold uppercase tracking-[0.15em] text-white/50">
-                {guidelineList.length} {guidelineList.length === 1 ? 'guideline' : 'guidelines'}
+                {toolList.length} {toolList.length === 1 ? 'tool' : 'tools'}
               </p>
             </div>
             <div className="flex-1 bg-white p-5">
-              {!vis.guidelines ? <ComingSoon /> : guidelineList.length === 0 ? (
-                <p className="text-sm text-neutral-400">No guidelines yet — add the first one in the dashboard.</p>
+              {!vis.tools ? <ComingSoon /> : toolList.length === 0 ? (
+                <p className="text-sm text-neutral-400">No tools yet — add the first one in the dashboard.</p>
               ) : (
                 <ol className="flex flex-col gap-3">
-                  {visibleGuidelines.map((g, i) => (
-                    <li key={g.id}>
-                      <Link href={`/guidelines/${g.slug}`} className="flex items-baseline gap-3 text-sm hover:opacity-70">
+                  {visibleTools.map((t, i) => (
+                    <li key={t.id}>
+                      <Link href={t.slug ? `/tools/${t.slug}` : '/tools'} className="flex items-baseline gap-3 text-sm hover:opacity-70">
                         <span className="shrink-0 text-xs font-bold tabular-nums" style={{ color: '#EE255C' }}>
                           {String(i + 1).padStart(2, '0')}
                         </span>
-                        <span className="font-medium text-neutral-900">{g.title}</span>
+                        <span className="min-w-0">
+                          <span className="font-medium text-neutral-900">{t.name}</span>
+                          <span className="ml-2 text-xs text-neutral-400">{t.type}</span>
+                        </span>
                       </Link>
                     </li>
                   ))}
-                  {guidelineList.length > 4 && (
+                  {toolList.length > 4 && (
                     <li>
-                      <Link href="/guidelines" className="text-xs font-medium" style={{ color: '#EE255C' }}>
-                        +{guidelineList.length - 4} more
+                      <Link href="/tools" className="text-xs font-medium" style={{ color: '#EE255C' }}>
+                        +{toolList.length - 4} more
                       </Link>
                     </li>
                   )}
