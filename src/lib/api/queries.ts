@@ -43,7 +43,7 @@ export async function getGuidelineBySlug(supabase: SupabaseClient, slug: string)
 export async function getProductsList(supabase: SupabaseClient) {
   return supabase
     .from('products')
-    .select('id, name, slug, order_index')
+    .select('id, name, slug, description, order_index')
     .order('order_index', { ascending: true })
 }
 

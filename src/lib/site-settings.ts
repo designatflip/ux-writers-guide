@@ -6,6 +6,7 @@ export type SectionVisibility = {
   mechanics: boolean
   tone: boolean
   tools: boolean
+  assistant: boolean
 }
 
 export async function getSectionVisibility(): Promise<SectionVisibility> {
@@ -22,5 +23,6 @@ export async function getSectionVisibility(): Promise<SectionVisibility> {
     mechanics:  raw.mechanics  !== false,
     tone:       raw.tone       !== false,
     tools:      raw.tools      !== false,
+    assistant:  raw.assistant  !== false,
   }
 }
