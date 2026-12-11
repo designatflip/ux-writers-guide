@@ -20,6 +20,7 @@ const sections = [
   {
     label: 'System',
     items: [
+      { href: '/usage', label: 'Assistant Usage', exact: false },
       { href: '/settings', label: 'Settings', exact: false },
       { href: '/activity', label: 'Change Log', exact: false },
     ],

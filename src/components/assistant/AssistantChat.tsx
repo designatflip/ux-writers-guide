@@ -5,7 +5,31 @@ import ReactMarkdown from 'react-markdown'
 
 // Internal keys match the API (`/api/assistant`); labels are what users see.
 type Mode = 'ask' | 'review' | 'generate'
-type Turn = { role: 'user' | 'assistant'; content: string; mode?: Mode; stopped?: boolean }
+type Turn = {
+  role: 'user' | 'assistant'
+  content: string
+  mode?: Mode
+  stopped?: boolean
+  // Assistant turns only: links feedback/copy events to the logged request.
+  requestId?: string
+  rating?: 1 | -1
+}
+
+// Anonymous usage tracking: a random ID kept in this browser, never linked to
+// a person. Only metadata is recorded, never what people type.
+const CLIENT_ID_KEY = 'flip-assistant-client-id'
+function getClientId(): string | null {
+  try {
+    let id = localStorage.getItem(CLIENT_ID_KEY)
+    if (!id) {
+      id = crypto.randomUUID()
+      localStorage.setItem(CLIENT_ID_KEY, id)
+    }
+    return id
+  } catch {
+    return null
+  }
+}
 type Product = { name: string; slug: string; description: string | null }
 
 const MODES: { key: Mode; label: string; placeholder: string }[] = [
@@ -16,13 +40,14 @@ const MODES: { key: Mode; label: string; placeholder: string }[] = [
 
 const modeLabel = (m?: Mode) => MODES.find((x) => x.key === m)?.label
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, onCopy }: { text: string; onCopy?: () => void }) {
   const [copied, setCopied] = useState(false)
   return (
     <button
       type="button"
       onClick={async () => {
         await navigator.clipboard.writeText(text)
+        onCopy?.()
         setCopied(true)
         setTimeout(() => setCopied(false), 1500)
       }}
@@ -38,6 +63,38 @@ function StoppedNote({ full = false }: { full?: boolean }) {
     <span role="status" className="inline-flex items-center gap-1.5 text-xs text-neutral-500">
       <span className="h-2 w-2 rounded-sm bg-neutral-400" aria-hidden="true" />
       {full ? 'You stopped this reply before it started.' : 'You stopped this reply.'}
+    </span>
+  )
+}
+
+function FeedbackButtons({ rating, onRate }: { rating?: 1 | -1; onRate: (rating: 1 | -1) => void }) {
+  const base = 'flex h-6 w-6 items-center justify-center rounded-md transition-colors'
+  return (
+    <span className="flex items-center gap-0.5" role="group" aria-label="Was this answer helpful?">
+      <button
+        type="button"
+        onClick={() => onRate(1)}
+        aria-label="Helpful"
+        aria-pressed={rating === 1}
+        title="Helpful"
+        className={`${base} ${rating === 1 ? 'bg-jade/10 text-jade' : 'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900'}`}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill={rating === 1 ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M7 10v12M15 5.88L14 10h5.83a2 2 0 011.92 2.56l-2.33 8A2 2 0 0117.5 22H4a2 2 0 01-2-2v-8a2 2 0 012-2h2.76a2 2 0 001.79-1.11L12 2a3.13 3.13 0 013 3.88z" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        onClick={() => onRate(-1)}
+        aria-label="Not helpful"
+        aria-pressed={rating === -1}
+        title="Not helpful"
+        className={`${base} ${rating === -1 ? 'bg-crimson/10 text-crimson' : 'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900'}`}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill={rating === -1 ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M17 14V2M9 18.12L10 14H4.17a2 2 0 01-1.92-2.56l2.33-8A2 2 0 016.5 2H20a2 2 0 012 2v8a2 2 0 01-2 2h-2.76a2 2 0 00-1.79 1.11L12 22a3.13 3.13 0 01-3-3.88z" />
+        </svg>
+      </button>
     </span>
   )
 }
@@ -160,6 +217,8 @@ export default function AssistantChat({ products }: { products: Product[] }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const abortRef = useRef<AbortController | null>(null)
+  const clientIdRef = useRef<string | null>(null)
+  const conversationIdRef = useRef<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -169,6 +228,34 @@ export default function AssistantChat({ products }: { products: Product[] }) {
   useEffect(() => {
     if (started) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [turns, started])
+
+  useEffect(() => {
+    clientIdRef.current = getClientId()
+  }, [])
+
+  function track(type: 'feedback' | 'copy', turn: Turn, rating?: 1 | -1) {
+    if (!turn.requestId) return
+    fetch('/api/assistant/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type,
+        requestId: turn.requestId,
+        clientId: clientIdRef.current,
+        conversationId: conversationIdRef.current,
+        mode: turn.mode,
+        rating,
+      }),
+      keepalive: true,
+    }).catch(() => {})
+  }
+
+  function rate(index: number, rating: 1 | -1) {
+    const turn = turns[index]
+    if (!turn || turn.rating === rating) return
+    setTurns((t) => t.map((x, i) => (i === index ? { ...x, rating } : x)))
+    track('feedback', turn, rating)
+  }
 
   // Grow the text box with its content, up to a cap.
   useLayoutEffect(() => {
@@ -183,7 +270,8 @@ export default function AssistantChat({ products }: { products: Product[] }) {
     if (!content || loading) return
 
     const history: Turn[] = [...turns, { role: 'user', content, mode }]
-    setTurns([...history, { role: 'assistant', content: '' }])
+    setTurns([...history, { role: 'assistant', content: '', mode }])
+    conversationIdRef.current ??= crypto.randomUUID()
     setInput('')
     setError('')
     setLoading(true)
@@ -199,6 +287,8 @@ export default function AssistantChat({ products }: { products: Product[] }) {
           mode,
           product: products.find((p) => p.slug === product)?.name ?? null,
           messages: history.map(({ role, content }) => ({ role, content })),
+          clientId: clientIdRef.current,
+          conversationId: conversationIdRef.current,
         }),
         signal: controller.signal,
       })
@@ -208,6 +298,7 @@ export default function AssistantChat({ products }: { products: Product[] }) {
         throw new Error(data?.message ?? 'Something went wrong. Try again.')
       }
 
+      const requestId = res.headers.get('X-Request-Id') ?? undefined
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let answer = ''
@@ -215,7 +306,7 @@ export default function AssistantChat({ products }: { products: Product[] }) {
         const { done, value } = await reader.read()
         if (done) break
         answer += decoder.decode(value, { stream: true })
-        setTurns([...history, { role: 'assistant', content: answer }])
+        setTurns([...history, { role: 'assistant', content: answer, mode, requestId }])
       }
     } catch (err) {
       if ((err as Error).name === 'AbortError') {
@@ -240,6 +331,7 @@ export default function AssistantChat({ products }: { products: Product[] }) {
     abortRef.current?.abort()
     setTurns([])
     setError('')
+    conversationIdRef.current = null
     inputRef.current?.focus()
   }
 
@@ -385,7 +477,8 @@ export default function AssistantChat({ products }: { products: Product[] }) {
                   </div>
                   {!(loading && i === turns.length - 1) && (
                     <div className="mt-1 flex items-center gap-3">
-                      <CopyButton text={t.content} />
+                      <CopyButton text={t.content} onCopy={() => track('copy', t)} />
+                      {t.requestId && !t.stopped && <FeedbackButtons rating={t.rating} onRate={(r) => rate(i, r)} />}
                       {t.stopped && <StoppedNote />}
                     </div>
                   )}
