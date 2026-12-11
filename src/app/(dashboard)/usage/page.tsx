@@ -8,6 +8,25 @@ const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`
 const secs = (ms: number | null) => (ms == null ? '—' : `${(ms / 1000).toFixed(1)}s`)
 const usd = (v: number) => (v < 0.01 && v > 0 ? '< $0.01' : `$${v.toFixed(2)}`)
 
+// Visits (every page load) and unique people (one per browser), side by side.
+function VisitsTile({ label, views, visitors }: { label: string; views: number; visitors: number }) {
+  return (
+    <div className="rounded-xl border border-neutral-200 bg-white p-4">
+      <p className="text-xs font-medium text-neutral-500">{label}</p>
+      <div className="mt-1 flex gap-6">
+        <div title="Every page load, including refreshes and repeat visits">
+          <p className="text-2xl font-bold tabular-nums text-neutral-900">{views}</p>
+          <p className="text-xs text-neutral-400">{views === 1 ? 'visit' : 'visits'}</p>
+        </div>
+        <div title="Counted once per browser (approximate)">
+          <p className="text-2xl font-bold tabular-nums text-neutral-900">{visitors}</p>
+          <p className="text-xs text-neutral-400">unique {visitors === 1 ? 'person' : 'people'}</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-xl border border-neutral-200 bg-white p-4">
@@ -259,8 +278,8 @@ function UsageBody({ s }: { s: UsageSummary }) {
     <div className="flex flex-col gap-4">
       <SectionHeading>Visits</SectionHeading>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="Homepage visits" value={String(v.home.views)} hint={`${v.home.visitors} ${v.home.visitors === 1 ? 'person' : 'people'} (approx.)`} />
-        <Tile label="Assistant page visits" value={String(v.assistant.views)} hint={`${v.assistant.visitors} ${v.assistant.visitors === 1 ? 'person' : 'people'} (approx.)`} />
+        <VisitsTile label="Homepage" views={v.home.views} visitors={v.home.visitors} />
+        <VisitsTile label="Assistant page" views={v.assistant.views} visitors={v.assistant.visitors} />
         <Tile
           label="Visitors who asked something"
           value={pct(v.visitToQuestion)}
