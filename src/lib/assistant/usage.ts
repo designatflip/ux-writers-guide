@@ -1,0 +1,186 @@
+import { createClient } from '@/lib/supabase/server'
+
+// Aggregates assistant_events for the Dashboard's Usage page.
+// Runs with the signed-in writer's session (RLS: only authenticated users can read).
+
+export const RANGES = [7, 30, 90] as const
+export type RangeDays = (typeof RANGES)[number]
+
+const TIME_ZONE = 'Asia/Jakarta'
+
+// Claude Opus 5.5 list prices, USD per million tokens. Requests that fell back
+// to another model are priced the same, so cost is an estimate.
+const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }
+
+type Row = {
+  created_at: string
+  type: 'request' | 'feedback' | 'copy'
+  client_id: string | null
+  conversation_id: string | null
+  request_id: string | null
+  mode: string | null
+  product: string | null
+  outcome: string | null
+  duration_ms: number | null
+  first_token_ms: number | null
+  input_tokens: number | null
+  output_tokens: number | null
+  cache_read_tokens: number | null
+  cache_creation_tokens: number | null
+  rating: number | null
+}
+
+export type Count = { key: string; label: string; count: number }
+
+export type UsageSummary = {
+  rangeDays: RangeDays
+  requests: number
+  answered: number
+  uniqueUsers: number
+  returningUsers: number
+  conversations: number
+  questionsPerConversation: number | null
+  rated: number
+  helpfulRate: number | null
+  copiedAnswers: number
+  copyRate: number | null
+  estimatedCostUsd: number
+  medianResponseMs: number | null
+  medianFirstWordMs: number | null
+  daily: { date: string; label: string; count: number }[]
+  byMode: Count[]
+  byProduct: Count[]
+  byOutcome: Count[]
+}
+
+export type UsageResult = { ok: true; summary: UsageSummary } | { ok: false; reason: 'not_set_up' | 'error'; message: string }
+
+const MODE_LABELS: Record<string, string> = { ask: 'Chat', review: 'Refine', generate: 'Generate' }
+const OUTCOME_LABELS: Record<string, string> = {
+  completed: 'Answered',
+  stopped: 'Stopped by user',
+  error: 'Error',
+  rate_limited: 'Rate limited',
+  refusal: 'Declined',
+  max_tokens: 'Cut off (too long)',
+}
+
+const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+const dayLabel = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, day: 'numeric', month: 'short' })
+
+function median(values: number[]): number | null {
+  if (!values.length) return null
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+}
+
+function countBy(rows: Row[], pick: (r: Row) => string, label: (k: string) => string): Count[] {
+  const counts = new Map<string, number>()
+  for (const r of rows) counts.set(pick(r), (counts.get(pick(r)) ?? 0) + 1)
+  return [...counts.entries()]
+    .map(([key, count]) => ({ key, label: label(key), count }))
+    .sort((a, b) => b.count - a.count)
+}
+
+async function fetchRows(since: Date): Promise<{ rows: Row[] } | { error: { code?: string; message: string } }> {
+  const supabase = await createClient()
+  const rows: Row[] = []
+  const PAGE = 1000
+  for (let from = 0; from < 100_000; from += PAGE) {
+    const { data, error } = await supabase
+      .from('assistant_events')
+      .select('created_at, type, client_id, conversation_id, request_id, mode, product, outcome, duration_ms, first_token_ms, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, rating')
+      .gte('created_at', since.toISOString())
+      .order('created_at', { ascending: true })
+      .range(from, from + PAGE - 1)
+    if (error) return { error }
+    rows.push(...((data ?? []) as Row[]))
+    if (!data || data.length < PAGE) break
+  }
+  return { rows }
+}
+
+export async function getUsageSummary(rangeDays: RangeDays): Promise<UsageResult> {
+  // Start of the first day in range, in Jakarta time.
+  const now = new Date()
+  const days: { date: string; label: string }[] = []
+  for (let i = rangeDays - 1; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 86_400_000)
+    days.push({ date: dayKey.format(d), label: dayLabel.format(d) })
+  }
+  const since = new Date(`${days[0].date}T00:00:00+07:00`)
+
+  const result = await fetchRows(since)
+  if ('error' in result) {
+    // 42P01 / PGRST205: the table doesn't exist yet (migration not run).
+    const missing = result.error.code === '42P01' || result.error.code === 'PGRST205' || /does not exist|schema cache/i.test(result.error.message)
+    return missing
+      ? { ok: false, reason: 'not_set_up', message: result.error.message }
+      : { ok: false, reason: 'error', message: result.error.message }
+  }
+  const rows = result.rows
+
+  const requests = rows.filter((r) => r.type === 'request')
+  const answered = requests.filter((r) => r.outcome === 'completed')
+
+  // Unique and returning users, by anonymous browser ID.
+  const daysByClient = new Map<string, Set<string>>()
+  for (const r of requests) {
+    if (!r.client_id) continue
+    const set = daysByClient.get(r.client_id) ?? new Set<string>()
+    set.add(dayKey.format(new Date(r.created_at)))
+    daysByClient.set(r.client_id, set)
+  }
+  const returningUsers = [...daysByClient.values()].filter((s) => s.size > 1).length
+
+  const conversations = new Set(requests.map((r) => r.conversation_id).filter(Boolean)).size
+
+  // Latest rating per answer (people can switch their vote).
+  const latestRating = new Map<string, number>()
+  for (const r of rows) if (r.type === 'feedback' && r.request_id && r.rating) latestRating.set(r.request_id, r.rating)
+  const ratings = [...latestRating.values()]
+  const helpful = ratings.filter((x) => x === 1).length
+
+  const copied = new Set(rows.filter((r) => r.type === 'copy' && r.request_id).map((r) => r.request_id)).size
+
+  let cost = 0
+  for (const r of requests) {
+    cost +=
+      ((r.input_tokens ?? 0) * PRICE.input +
+        (r.output_tokens ?? 0) * PRICE.output +
+        (r.cache_read_tokens ?? 0) * PRICE.cacheRead +
+        (r.cache_creation_tokens ?? 0) * PRICE.cacheWrite) /
+      1_000_000
+  }
+
+  const perDay = new Map<string, number>()
+  for (const r of requests) {
+    const k = dayKey.format(new Date(r.created_at))
+    perDay.set(k, (perDay.get(k) ?? 0) + 1)
+  }
+
+  return {
+    ok: true,
+    summary: {
+      rangeDays,
+      requests: requests.length,
+      answered: answered.length,
+      uniqueUsers: daysByClient.size,
+      returningUsers,
+      conversations,
+      questionsPerConversation: conversations ? requests.filter((r) => r.conversation_id).length / conversations : null,
+      rated: ratings.length,
+      helpfulRate: ratings.length ? helpful / ratings.length : null,
+      copiedAnswers: copied,
+      copyRate: answered.length ? Math.min(copied / answered.length, 1) : null,
+      estimatedCostUsd: cost,
+      medianResponseMs: median(answered.map((r) => r.duration_ms).filter((x): x is number => x != null)),
+      medianFirstWordMs: median(answered.map((r) => r.first_token_ms).filter((x): x is number => x != null)),
+      daily: days.map((d) => ({ ...d, count: perDay.get(d.date) ?? 0 })),
+      byMode: countBy(requests, (r) => r.mode ?? 'unknown', (k) => MODE_LABELS[k] ?? 'Unknown'),
+      byProduct: countBy(requests, (r) => r.product ?? '', (k) => k || 'Any product'),
+      byOutcome: countBy(requests, (r) => r.outcome ?? 'unknown', (k) => OUTCOME_LABELS[k] ?? 'Unknown'),
+    },
+  }
+}
