@@ -155,6 +155,87 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   )
 }
 
+const whenFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jakarta',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+function UnhelpfulSection({ s }: { s: UsageSummary }) {
+  return (
+    <div className="rounded-xl border border-neutral-200 bg-white p-5">
+      <div className="mb-1 flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold text-neutral-900">Rated unhelpful</h2>
+        <p className="text-sm tabular-nums text-neutral-600">
+          {s.unhelpful} {s.unhelpful === 1 ? 'answer' : 'answers'}
+          {s.rated > 0 && <span className="text-neutral-400"> · {Math.round((s.unhelpful / s.rated) * 100)}% of rated</span>}
+        </p>
+      </div>
+      <p className="mb-4 text-xs text-neutral-500">
+        Questions aren&apos;t stored, so this shows where unhelpful answers happen, not what was asked. To dig into one, ask the team to share examples.
+      </p>
+
+      {s.unhelpful === 0 ? (
+        <p className="text-sm text-neutral-400">No answers rated unhelpful in this period.</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <MiniBars title="By mode" items={s.unhelpfulByMode} total={s.unhelpful} />
+          <MiniBars title="By product" items={s.unhelpfulByProduct} total={s.unhelpful} />
+          <div>
+            <h3 className="mb-2 text-xs font-medium text-neutral-500">Most recent</h3>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left text-neutral-400">
+                  <th className="pb-1 font-normal">When</th>
+                  <th className="pb-1 font-normal">Mode</th>
+                  <th className="pb-1 font-normal">Product</th>
+                  <th className="pb-1 text-right font-normal">Q#</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.recentUnhelpful.map((u, i) => (
+                  <tr key={i} className="border-t border-neutral-50">
+                    <td className="py-1 pr-2 text-neutral-600">{whenFormat.format(new Date(u.at))}</td>
+                    <td className="py-1 pr-2 text-neutral-900">{u.mode}</td>
+                    <td className="max-w-[8rem] truncate py-1 pr-2 text-neutral-900" title={u.product}>{u.product}</td>
+                    <td className="py-1 text-right tabular-nums text-neutral-600" title="Which question in the conversation">{u.turn ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function MiniBars({ title, items, total }: { title: string; items: Count[]; total: number }) {
+  const max = Math.max(1, ...items.map((i) => i.count))
+  return (
+    <div>
+      <h3 className="mb-2 text-xs font-medium text-neutral-500">{title}</h3>
+      <ul className="flex flex-col gap-2">
+        {items.map((item) => (
+          <li key={item.key}>
+            <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
+              <span className="truncate text-neutral-900">{item.label}</span>
+              <span className="shrink-0 tabular-nums text-neutral-600">
+                {item.count} <span className="text-neutral-400">· {Math.round((item.count / total) * 100)}%</span>
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-neutral-100">
+              <div className="h-1.5 rounded-full bg-crimson" style={{ width: `${(item.count / max) * 100}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function UsageBody({ s }: { s: UsageSummary }) {
   return (
     <div className="flex flex-col gap-4">
@@ -163,7 +244,7 @@ function UsageBody({ s }: { s: UsageSummary }) {
         <Tile label="People (approx.)" value={String(s.uniqueUsers)} hint={`${s.returningUsers} came back on another day`} />
         <Tile label="Conversations" value={String(s.conversations)} hint={s.questionsPerConversation ? `${s.questionsPerConversation.toFixed(1)} questions each on average` : undefined} />
         <Tile label="Estimated cost" value={usd(s.estimatedCostUsd)} hint="At Claude Opus 5.5 prices" />
-        <Tile label="Rated helpful" value={pct(s.helpfulRate)} hint={`${s.rated} ${s.rated === 1 ? 'answer' : 'answers'} rated`} />
+        <Tile label="Rated helpful" value={pct(s.helpfulRate)} hint={`${s.helpful} 👍 · ${s.unhelpful} 👎`} />
         <Tile label="Answers copied" value={pct(s.copyRate)} hint={`${s.copiedAnswers} of ${s.answered} answers`} />
         <Tile label="Median response time" value={secs(s.medianResponseMs)} hint="Full answer" />
         <Tile label="Median time to first word" value={secs(s.medianFirstWordMs)} />
@@ -176,6 +257,8 @@ function UsageBody({ s }: { s: UsageSummary }) {
         <Breakdown title="By product" items={s.byProduct} total={s.requests} />
         <Breakdown title="Outcome" items={s.byOutcome} total={s.requests} />
       </div>
+
+      <UnhelpfulSection s={s} />
 
       <p className="text-xs text-neutral-400">
         People are counted by an anonymous ID stored in their browser, so someone using two devices counts twice, and clearing the browser resets it. Days use Jakarta time.

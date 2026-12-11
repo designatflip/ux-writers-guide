@@ -28,9 +28,18 @@ type Row = {
   cache_read_tokens: number | null
   cache_creation_tokens: number | null
   rating: number | null
+  turn: number | null
 }
 
 export type Count = { key: string; label: string; count: number }
+
+export type UnhelpfulAnswer = {
+  at: string
+  mode: string
+  product: string
+  turn: number | null
+  responseMs: number | null
+}
 
 export type UsageSummary = {
   rangeDays: RangeDays
@@ -41,7 +50,12 @@ export type UsageSummary = {
   conversations: number
   questionsPerConversation: number | null
   rated: number
+  helpful: number
+  unhelpful: number
   helpfulRate: number | null
+  unhelpfulByMode: Count[]
+  unhelpfulByProduct: Count[]
+  recentUnhelpful: UnhelpfulAnswer[]
   copiedAnswers: number
   copyRate: number | null
   estimatedCostUsd: number
@@ -90,7 +104,7 @@ async function fetchRows(since: Date): Promise<{ rows: Row[] } | { error: { code
   for (let from = 0; from < 100_000; from += PAGE) {
     const { data, error } = await supabase
       .from('assistant_events')
-      .select('created_at, type, client_id, conversation_id, request_id, mode, product, outcome, duration_ms, first_token_ms, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, rating')
+      .select('created_at, type, client_id, conversation_id, request_id, mode, product, outcome, duration_ms, first_token_ms, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, rating, turn')
       .gte('created_at', since.toISOString())
       .order('created_at', { ascending: true })
       .range(from, from + PAGE - 1)
@@ -137,10 +151,18 @@ export async function getUsageSummary(rangeDays: RangeDays): Promise<UsageResult
   const conversations = new Set(requests.map((r) => r.conversation_id).filter(Boolean)).size
 
   // Latest rating per answer (people can switch their vote).
-  const latestRating = new Map<string, number>()
-  for (const r of rows) if (r.type === 'feedback' && r.request_id && r.rating) latestRating.set(r.request_id, r.rating)
+  const latestRating = new Map<string, Row>()
+  for (const r of rows) if (r.type === 'feedback' && r.request_id && r.rating) latestRating.set(r.request_id, r)
   const ratings = [...latestRating.values()]
-  const helpful = ratings.filter((x) => x === 1).length
+  const helpful = ratings.filter((x) => x.rating === 1).length
+
+  // Unhelpful answers, joined to their request for product and timing.
+  // The question itself is never stored, so this shows where, not what.
+  const requestById = new Map(requests.filter((r) => r.request_id).map((r) => [r.request_id as string, r]))
+  const unhelpfulRows = ratings
+    .filter((f) => f.rating === -1)
+    .map((f) => ({ feedback: f, request: requestById.get(f.request_id as string) }))
+  const unhelpfulAsRequests = unhelpfulRows.map(({ feedback, request }) => ({ ...(request ?? feedback), mode: request?.mode ?? feedback.mode }))
 
   const copied = new Set(rows.filter((r) => r.type === 'copy' && r.request_id).map((r) => r.request_id)).size
 
@@ -171,7 +193,21 @@ export async function getUsageSummary(rangeDays: RangeDays): Promise<UsageResult
       conversations,
       questionsPerConversation: conversations ? requests.filter((r) => r.conversation_id).length / conversations : null,
       rated: ratings.length,
+      helpful,
+      unhelpful: unhelpfulRows.length,
       helpfulRate: ratings.length ? helpful / ratings.length : null,
+      unhelpfulByMode: countBy(unhelpfulAsRequests, (r) => r.mode ?? 'unknown', (k) => MODE_LABELS[k] ?? 'Unknown'),
+      unhelpfulByProduct: countBy(unhelpfulAsRequests, (r) => r.product ?? '', (k) => k || 'Any product'),
+      recentUnhelpful: unhelpfulRows
+        .sort((a, b) => b.feedback.created_at.localeCompare(a.feedback.created_at))
+        .slice(0, 10)
+        .map(({ feedback, request }) => ({
+          at: feedback.created_at,
+          mode: MODE_LABELS[request?.mode ?? feedback.mode ?? ''] ?? 'Unknown',
+          product: request ? request.product || 'Any product' : 'Unknown',
+          turn: request?.turn ?? null,
+          responseMs: request?.duration_ms ?? null,
+        })),
       copiedAnswers: copied,
       copyRate: answered.length ? Math.min(copied / answered.length, 1) : null,
       estimatedCostUsd: cost,
