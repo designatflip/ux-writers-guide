@@ -4,6 +4,7 @@ import { getSearchData } from '@/lib/search-data'
 import CyclingWord from '@/components/CyclingWord'
 import AssistantNavButton from '@/components/AssistantNavButton'
 import HomeSearch from '@/components/HomeSearch'
+import TrackPageView from '@/components/TrackPageView'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,6 +45,7 @@ export default async function Home() {
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#f5f2eb' }}>
+      <TrackPageView path="/" />
 
       {/* Header */}
       <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white">

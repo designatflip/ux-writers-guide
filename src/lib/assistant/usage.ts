@@ -14,7 +14,8 @@ const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }
 
 type Row = {
   created_at: string
-  type: 'request' | 'feedback' | 'copy'
+  type: 'request' | 'feedback' | 'copy' | 'page_view'
+  path?: string | null
   client_id: string | null
   conversation_id: string | null
   request_id: string | null
@@ -41,6 +42,9 @@ export type UnhelpfulAnswer = {
   responseMs: number | null
 }
 
+export type DailyPoint = { date: string; label: string; count: number }
+export type PageVisits = { views: number; visitors: number; daily: DailyPoint[] }
+
 export type UsageSummary = {
   rangeDays: RangeDays
   requests: number
@@ -61,7 +65,17 @@ export type UsageSummary = {
   estimatedCostUsd: number
   medianResponseMs: number | null
   medianFirstWordMs: number | null
-  daily: { date: string; label: string; count: number }[]
+  daily: DailyPoint[]
+  visits: {
+    home: PageVisits
+    assistant: PageVisits
+    // Share of assistant-page visitors who asked at least one question.
+    visitToQuestion: number | null
+    assistantVisitorsWhoAsked: number
+    // Share of homepage visitors who also opened the assistant page.
+    homeToAssistant: number | null
+    homeVisitorsWhoOpenedAssistant: number
+  }
   byMode: Count[]
   byProduct: Count[]
   byOutcome: Count[]
@@ -104,7 +118,8 @@ async function fetchRows(since: Date): Promise<{ rows: Row[] } | { error: { code
   for (let from = 0; from < 100_000; from += PAGE) {
     const { data, error } = await supabase
       .from('assistant_events')
-      .select('created_at, type, client_id, conversation_id, request_id, mode, product, outcome, duration_ms, first_token_ms, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, rating, turn')
+      // '*' so this still works before the page-view migration adds `path`.
+      .select('*')
       .gte('created_at', since.toISOString())
       .order('created_at', { ascending: true })
       .range(from, from + PAGE - 1)
@@ -136,6 +151,25 @@ export async function getUsageSummary(rangeDays: RangeDays): Promise<UsageResult
   const rows = result.rows
 
   const requests = rows.filter((r) => r.type === 'request')
+  const pageViews = rows.filter((r) => r.type === 'page_view')
+
+  const dailyCounts = (subset: Row[]): DailyPoint[] => {
+    const counts = new Map<string, number>()
+    for (const r of subset) {
+      const k = dayKey.format(new Date(r.created_at))
+      counts.set(k, (counts.get(k) ?? 0) + 1)
+    }
+    return days.map((d) => ({ ...d, count: counts.get(d.date) ?? 0 }))
+  }
+  const visitorsOf = (subset: Row[]) => new Set(subset.map((r) => r.client_id).filter((x): x is string => !!x))
+
+  const homeViews = pageViews.filter((r) => r.path === '/')
+  const assistantViews = pageViews.filter((r) => r.path === '/assistant')
+  const homeVisitors = visitorsOf(homeViews)
+  const assistantVisitors = visitorsOf(assistantViews)
+  const askers = visitorsOf(requests)
+  const assistantVisitorsWhoAsked = [...assistantVisitors].filter((id) => askers.has(id)).length
+  const homeVisitorsWhoOpenedAssistant = [...homeVisitors].filter((id) => assistantVisitors.has(id)).length
   const answered = requests.filter((r) => r.outcome === 'completed')
 
   // Unique and returning users, by anonymous browser ID.
@@ -214,6 +248,14 @@ export async function getUsageSummary(rangeDays: RangeDays): Promise<UsageResult
       medianResponseMs: median(answered.map((r) => r.duration_ms).filter((x): x is number => x != null)),
       medianFirstWordMs: median(answered.map((r) => r.first_token_ms).filter((x): x is number => x != null)),
       daily: days.map((d) => ({ ...d, count: perDay.get(d.date) ?? 0 })),
+      visits: {
+        home: { views: homeViews.length, visitors: homeVisitors.size, daily: dailyCounts(homeViews) },
+        assistant: { views: assistantViews.length, visitors: assistantVisitors.size, daily: dailyCounts(assistantViews) },
+        visitToQuestion: assistantVisitors.size ? assistantVisitorsWhoAsked / assistantVisitors.size : null,
+        assistantVisitorsWhoAsked,
+        homeToAssistant: homeVisitors.size ? homeVisitorsWhoOpenedAssistant / homeVisitors.size : null,
+        homeVisitorsWhoOpenedAssistant,
+      },
       byMode: countBy(requests, (r) => r.mode ?? 'unknown', (k) => MODE_LABELS[k] ?? 'Unknown'),
       byProduct: countBy(requests, (r) => r.product ?? '', (k) => k || 'Any product'),
       byOutcome: countBy(requests, (r) => r.outcome ?? 'unknown', (k) => OUTCOME_LABELS[k] ?? 'Unknown'),
