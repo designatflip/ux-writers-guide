@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getSearchData } from '@/lib/search-data'
 import CyclingWord from '@/components/CyclingWord'
+import AssistantNavButton from '@/components/AssistantNavButton'
 import HomeSearch from '@/components/HomeSearch'
 
 export const dynamic = 'force-dynamic'
@@ -48,13 +49,8 @@ export default async function Home() {
             <span className="text-sm font-bold text-neutral-900">Flip Communication Hub</span>
           </Link>
           <div className="ml-auto flex items-center gap-6">
-            <Link
-              href="/tools"
-              className="hidden text-sm text-neutral-600 hover:text-neutral-900 transition-colors sm:inline"
-            >
-              Tools
-            </Link>
-            <Link href="/entries" className="text-sm font-semibold text-neutral-900 hover:text-neutral-600 transition-colors">Dashboard</Link>
+            <AssistantNavButton />
+            <Link href="/entries" className="text-sm font-medium text-neutral-600 hover:text-neutral-900 transition-colors">Dashboard</Link>
           </div>
         </div>
       </header>
@@ -72,15 +68,13 @@ export default async function Home() {
         <HomeSearch terms={termList} guidelines={guidelineList} rules={ruleList} pillars={pillarList} products={productList} />
 
         <div className="mx-auto mt-4 flex max-w-2xl justify-center">
-          <a
-            href="/downloads/flip-ux-writing-skill.zip"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-flip-orange transition-colors hover:text-flip-orange-700 hover:underline"
+          <Link
+            href="/assistant"
+            className="inline-flex items-center gap-1.5 text-center text-sm font-medium text-flip-orange transition-colors hover:text-flip-orange-700 hover:underline"
           >
-            Building a project? Import our UX Writing Skill so your project sounds like Flip!
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
-          </a>
+            Need to review, refine, or create copy that sounds like Flip? Try our Writing Assistant
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </Link>
         </div>
       </section>
 

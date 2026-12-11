@@ -3,13 +3,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import HomeSearch from '@/components/HomeSearch'
+import AssistantNavButton from '@/components/AssistantNavButton'
 import type { SearchData } from '@/lib/search-data'
-
-const NAV_LINKS = [
-  { href: '/assistant', label: 'Assistant' },
-  { href: '/tools', label: 'Tools' },
-  { href: '/entries', label: 'Dashboard' },
-]
 
 export default function PublicHeader({ searchData }: { searchData: SearchData }) {
   const [open, setOpen] = useState(false)
@@ -26,20 +21,11 @@ export default function PublicHeader({ searchData }: { searchData: SearchData })
           <HomeSearch variant="compact" {...searchData} />
         </div>
 
-        <nav className="ml-auto hidden items-center gap-6 md:flex">
-          {NAV_LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className={
-                l.href === '/entries'
-                  ? 'text-sm font-semibold text-neutral-900 transition-colors hover:text-neutral-600'
-                  : 'text-sm text-neutral-600 transition-colors hover:text-neutral-900'
-              }
-            >
-              {l.label}
-            </Link>
-          ))}
+        <nav className="ml-auto hidden items-center gap-5 md:flex">
+          <AssistantNavButton />
+          <Link href="/entries" className="text-sm font-medium text-neutral-600 transition-colors hover:text-neutral-900">
+            Dashboard
+          </Link>
         </nav>
 
         <button
@@ -65,20 +51,14 @@ export default function PublicHeader({ searchData }: { searchData: SearchData })
         <div className="border-t border-neutral-200 px-6 py-4 md:hidden">
           <HomeSearch variant="compact" {...searchData} />
           <nav className="mt-4 flex flex-col gap-1">
-            {NAV_LINKS.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                onClick={() => setOpen(false)}
-                className={
-                  l.href === '/entries'
-                    ? 'rounded-lg px-2 py-2 text-sm font-semibold text-neutral-900 hover:bg-neutral-50'
-                    : 'rounded-lg px-2 py-2 text-sm text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
-                }
-              >
-                {l.label}
-              </Link>
-            ))}
+            <AssistantNavButton onClick={() => setOpen(false)} className="mb-1 self-start" />
+            <Link
+              href="/entries"
+              onClick={() => setOpen(false)}
+              className="rounded-lg px-2 py-2 text-sm text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900"
+            >
+              Dashboard
+            </Link>
           </nav>
         </div>
       )}
