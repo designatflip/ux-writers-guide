@@ -54,6 +54,74 @@ function StoppedNote({ full = false }: { full?: boolean }) {
   )
 }
 
+// Refine replies open with a ```before block and an ```after block (see the
+// review prompt). They render as a before/after comparison; the rest of the
+// reply stays markdown. Works on partial text while the reply streams.
+type Segment = { kind: 'md'; text: string } | { kind: 'compare'; before: string; after: string | null }
+
+function readFence(s: string): { body: string; rest: string | null } {
+  const end = s.search(/\n```/)
+  if (end === -1) return { body: s.replace(/\n`{1,2}$/, ''), rest: null }
+  return { body: s.slice(0, end), rest: s.slice(end + 4).replace(/^[^\S\n]*\n?/, '') }
+}
+
+function splitCompare(content: string): Segment[] {
+  const open = /```before[^\S\n]*\n/.exec(content)
+  if (!open) return [{ kind: 'md', text: content }]
+  const segments: Segment[] = []
+  const head = content.slice(0, open.index)
+  if (head.trim()) segments.push({ kind: 'md', text: head })
+  const before = readFence(content.slice(open.index + open[0].length))
+  if (before.rest === null) return [...segments, { kind: 'compare', before: before.body, after: null }]
+  const afterOpen = /^\s*```after[^\S\n]*\n/.exec(before.rest)
+  if (!afterOpen) {
+    // Still streaming the opening fence of the after block?
+    const pending = before.rest.trim()
+    if ('```after'.startsWith(pending)) return [...segments, { kind: 'compare', before: before.body, after: null }]
+    return [...segments, { kind: 'compare', before: before.body, after: null }, { kind: 'md', text: before.rest }]
+  }
+  const after = readFence(before.rest.slice(afterOpen[0].length))
+  segments.push({ kind: 'compare', before: before.body, after: after.body })
+  if (after.rest?.trim()) segments.push({ kind: 'md', text: after.rest })
+  return segments
+}
+
+function Compare({ before, after, onCopy }: { before: string; after: string | null; onCopy: () => void }) {
+  return (
+    <div className="not-prose mb-4 grid gap-3 md:grid-cols-2">
+      <div className="rounded-xl border border-neutral-200 bg-white/60 p-4">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">Before</p>
+        <p className="whitespace-pre-wrap text-sm text-neutral-600">{before}</p>
+      </div>
+      <div className="rounded-xl border border-jade-200 bg-jade-100 p-4">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wide text-jade-700">After</p>
+          {after !== null && <CopyButton text={after} onCopy={onCopy} />}
+        </div>
+        {after === null ? (
+          <p className="animate-pulse text-sm text-neutral-400">Refining…</p>
+        ) : (
+          <p className="whitespace-pre-wrap text-sm font-medium text-neutral-900">{after}</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ReplyBody({ content, onCopy }: { content: string; onCopy: () => void }) {
+  return (
+    <div className="prose prose-sm prose-slate max-w-none">
+      {splitCompare(content).map((seg, i) =>
+        seg.kind === 'md' ? (
+          <ReactMarkdown key={i}>{seg.text}</ReactMarkdown>
+        ) : (
+          <Compare key={i} before={seg.before} after={seg.after} onCopy={onCopy} />
+        )
+      )}
+    </div>
+  )
+}
+
 function FeedbackButtons({ rating, onRate }: { rating?: 1 | -1; onRate: (rating: 1 | -1) => void }) {
   const base = 'flex h-6 w-6 items-center justify-center rounded-md transition-colors'
   return (
@@ -459,9 +527,7 @@ export default function AssistantChat({ products }: { products: Product[] }) {
             <div key={i} className="max-w-full">
               {t.content ? (
                 <>
-                  <div className="prose prose-sm prose-slate max-w-none">
-                    <ReactMarkdown>{t.content}</ReactMarkdown>
-                  </div>
+                  <ReplyBody content={t.content} onCopy={() => track('copy', t)} />
                   {!(loading && i === turns.length - 1) && (
                     <div className="mt-1 flex items-center gap-3">
                       <CopyButton text={t.content} onCopy={() => track('copy', t)} />

@@ -56,11 +56,14 @@ const CRAFT = `# UX writing craft principles
 const MODE_INSTRUCTIONS: Record<Mode, string> = {
   ask: `Mode: ASK. The user has a question about Flip's writing guidelines (a term, a rule, a tone, how to phrase something). Answer directly first, then cite the rule(s) and give a short do/don't example if it helps.`,
   review: `Mode: REVIEW. The user pasted copy to check. Work through: terminology, mechanics, tone (for the selected product), guidelines, clarity and actionability, the microcopy pattern for this UI moment, and bilingual consistency if both languages are present.
-Reply in this structure:
-### Issues
-A numbered list. For each: the problem, the rule it breaks (cited), and a suggested fix. If nothing is wrong, say so.
-### Suggested rewrite
-The full passage with every fix applied, in a code block so it's easy to copy.`,
+People care most about the refined copy, so lead with it. Reply in exactly this structure:
+1. A fenced code block with the language tag \`before\`, holding the user's original copy verbatim.
+2. Directly after it, a fenced code block with the language tag \`after\`, holding the full passage with every fix applied. Keep the same order and line breaks as the original (e.g. title, body, button on separate lines), and nothing else inside the block: no labels, notes, or markdown.
+3. Then:
+### What changed
+A numbered list. For each: the problem, the rule it breaks (cited), and the fix. Keep each item short.
+If nothing needs changing, skip both code blocks and say so in one line, citing the rules the copy already follows.
+When a later message in the conversation asks for another version of the copy, use the same before/after blocks again, with the latest version as "before".`,
   generate: `Mode: GENERATE. The user describes a UI moment or a need; write the copy. If key details are missing (product, language, screen, length limit), make a sensible assumption and state it in one line instead of asking.
 Reply in this structure:
 ### Copy
