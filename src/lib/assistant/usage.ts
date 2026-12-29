@@ -8,12 +8,19 @@ export type RangeDays = (typeof RANGES)[number]
 
 const TIME_ZONE = 'Asia/Jakarta'
 
-// Claude Opus 5.5 list prices, USD per million tokens. Requests that fell back
-// to another model are priced the same, so cost is an estimate.
-const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }
+// List prices, USD per million tokens, keyed by the model each request
+// actually ran on (logged per request). Unknown models are priced as Opus 5.5,
+// so cost is an estimate.
+type Price = { input: number; output: number; cacheRead: number; cacheWrite: number }
+const PRICES: Record<string, Price> = {
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+}
+const priceFor = (model: string | null | undefined) => PRICES[model ?? ''] ?? PRICES['claude-opus-5-5']
 
 type Row = {
   created_at: string
+  model?: string | null
   type: 'request' | 'feedback' | 'copy' | 'page_view'
   path?: string | null
   client_id: string | null
@@ -202,11 +209,12 @@ export async function getUsageSummary(rangeDays: RangeDays): Promise<UsageResult
 
   let cost = 0
   for (const r of requests) {
+    const price = priceFor(r.model)
     cost +=
-      ((r.input_tokens ?? 0) * PRICE.input +
-        (r.output_tokens ?? 0) * PRICE.output +
-        (r.cache_read_tokens ?? 0) * PRICE.cacheRead +
-        (r.cache_creation_tokens ?? 0) * PRICE.cacheWrite) /
+      ((r.input_tokens ?? 0) * price.input +
+        (r.output_tokens ?? 0) * price.output +
+        (r.cache_read_tokens ?? 0) * price.cacheRead +
+        (r.cache_creation_tokens ?? 0) * price.cacheWrite) /
       1_000_000
   }
 

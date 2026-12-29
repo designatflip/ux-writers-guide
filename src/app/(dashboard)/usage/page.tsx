@@ -301,7 +301,7 @@ function UsageBody({ s }: { s: UsageSummary }) {
         <Tile label="Requests" value={String(s.requests)} hint={`${s.answered} answered`} />
         <Tile label="People (approx.)" value={String(s.uniqueUsers)} hint={`${s.returningUsers} came back on another day`} />
         <Tile label="Conversations" value={String(s.conversations)} hint={s.questionsPerConversation ? `${s.questionsPerConversation.toFixed(1)} questions each on average` : undefined} />
-        <Tile label="Estimated cost" value={usd(s.estimatedCostUsd)} hint="At Claude Opus 5.5 prices" />
+        <Tile label="Estimated cost" value={usd(s.estimatedCostUsd)} hint="At list prices for the model each request used" />
         <Tile label="Rated helpful" value={pct(s.helpfulRate)} hint={`${s.helpful} 👍 · ${s.unhelpful} 👎`} />
         <Tile label="Answers copied" value={pct(s.copyRate)} hint={`${s.copiedAnswers} of ${s.answered} answers`} />
         <Tile label="Median response time" value={secs(s.medianResponseMs)} hint="Full answer" />

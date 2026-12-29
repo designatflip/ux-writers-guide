@@ -7,7 +7,7 @@ import { asUuid, logAssistantEvent, type AssistantEvent } from '@/lib/assistant/
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
-const MODEL = 'claude-opus-5-5'
+const MODEL = 'claude-sonnet-5-5'
 const MAX_MESSAGE_CHARS = 8_000
 const MAX_HISTORY = 20
 
